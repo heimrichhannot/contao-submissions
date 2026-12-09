@@ -45,8 +45,13 @@ preserved for new submissions, allowing timestamps to be displayed in the config
 Additional form data is visible to every editor with access to the submission. No separate field permission is required.
 CSV exports include additional form fields as separate columns, using the first available saved field label and each submission's
 saved option labels. Missing fields remain empty; multiple selections and repeated groups are combined in multiline cells.
-Duplicate column labels are distinguished by the field name. Title patterns and opt-in notifications still use the existing
-DCA fields. Fields defined in the DCA without a database column are not considered additional fields.
+Duplicate column labels are distinguished by the field name. Title patterns use the existing DCA fields.
+Fields defined in the DCA without a database column are not considered additional fields.
+
+Additional fields are available in Notification Center messages, including the opt-in request and the message sent
+after confirmation. Use `##form_<field_name>##` for the value and `##formlabel_<field_name>##` for the label.
+Values use the saved option labels. Repeated groups are available under the fieldset name and appear on multiple
+lines. Additional fields are also included in `##raw_data##` and `##raw_data_filled##`.
 
 Use `##form_attachment_*##` tokens in your notification center notifications to include attachments in your emails.
 

@@ -38,19 +38,35 @@ class AdditionalDataRenderer
         if ($prepared['error']) {
             throw new \UnexpectedValueException('Cannot export invalid additional submission data.');
         }
+
+        return $this->textCells($prepared['rows'], '—');
+    }
+
+    /**
+     * @return array<int|string, array{label: string, hasStoredLabel: bool, value: string}>
+     */
+    public function notificationCells(array|string|null $data, array|string|null $metadata): array
+    {
+        $prepared = $this->prepareRows($data, $metadata, '');
+
+        return $this->textCells($prepared['rows'], '');
+    }
+
+    private function textCells(array $rows, string $emptyValue): array
+    {
         $cells = [];
-        foreach ($prepared['rows'] as $name => $row) {
+        foreach ($rows as $name => $row) {
             $cells[$name] = [
                 'label' => $row['label'],
                 'hasStoredLabel' => $row['hasStoredLabel'],
-                'value' => $this->nodeText($row['node']),
+                'value' => $this->nodeText($row['node'], $emptyValue),
             ];
         }
 
         return $cells;
     }
 
-    private function nodeText(array $node): string
+    private function nodeText(array $node, string $emptyValue): string
     {
         if ('text' === $node['kind']) {
             return $node['value'];
@@ -60,20 +76,20 @@ class AdditionalDataRenderer
             foreach ($node['rows'] as $index => $cells) {
                 $parts = [];
                 foreach (array_values($node['columns']) as $column => $label) {
-                    $parts[] = $label . ': ' . $this->nodeText($cells[$column]);
+                    $parts[] = $label . ': ' . $this->nodeText($cells[$column], $emptyValue);
                 }
                 $lines[] = ($index + 1) . '. ' . implode('; ', $parts);
             }
         } else {
             foreach ($node['children'] as $child) {
-                $lines[] = (null === $child['label'] ? '' : $child['label'] . ': ') . $this->nodeText($child['node']);
+                $lines[] = (null === $child['label'] ? '' : $child['label'] . ': ') . $this->nodeText($child['node'], $emptyValue);
             }
         }
 
-        return $lines ? implode("\n", $lines) : '—';
+        return $lines ? implode("\n", $lines) : $emptyValue;
     }
 
-    private function prepareRows(array|string|null $data, array|string|null $metadata): array
+    private function prepareRows(array|string|null $data, array|string|null $metadata, string $emptyValue = '—'): array
     {
         $error = false;
         try {
@@ -104,7 +120,7 @@ class AdditionalDataRenderer
             $rows[$name] = [
                 'label' => '' !== ($config['label'] ?? '') ? $config['label'] : $this->humanize((string) $name),
                 'hasStoredLabel' => '' !== ($config['label'] ?? ''),
-                'node' => $this->node($value, $config, \is_array($meta) ? $meta : [], 0),
+                'node' => $this->node($value, $config, \is_array($meta) ? $meta : [], 0, $emptyValue),
             ];
         }
 
@@ -114,7 +130,7 @@ class AdditionalDataRenderer
         ];
     }
 
-    private function node(mixed $value, array $config, array $metadata, int $depth): array
+    private function node(mixed $value, array $config, array $metadata, int $depth, string $emptyValue): array
     {
         if ($depth > 12) {
             return [
@@ -138,7 +154,7 @@ class AdditionalDataRenderer
                     foreach ($columns as $key => $label) {
                         $specific = (string) $key . '_duplicate_' . ((int) $index - 1);
                         $fieldMeta = $metadata[$specific] ?? $metadata[$key] ?? [];
-                        $cells[] = $this->node($row[$key] ?? null, \is_array($fieldMeta) ? $fieldMeta : [], $metadata, $depth + 1);
+                        $cells[] = $this->node($row[$key] ?? null, \is_array($fieldMeta) ? $fieldMeta : [], $metadata, $depth + 1, $emptyValue);
                     }
                     $rows[] = $cells;
                 }
@@ -153,7 +169,7 @@ class AdditionalDataRenderer
             foreach ($value as $key => $item) {
                 $children[] = [
                     'label' => $numeric ? null : (($metadata[$key]['label'] ?? '') ?: $this->humanize((string) $key)),
-                    'node' => $this->node($item, $numeric ? $config : ($metadata[$key] ?? []), $metadata, $depth + 1),
+                    'node' => $this->node($item, $numeric ? $config : ($metadata[$key] ?? []), $metadata, $depth + 1, $emptyValue),
                 ];
             }
 
@@ -163,7 +179,7 @@ class AdditionalDataRenderer
             ];
         }
         if (null === $value || '' === $value) {
-            $value = '—';
+            $value = $emptyValue;
         } elseif (\is_scalar($value) && isset($config['options'][(string) $value])) {
             $value = $config['options'][(string) $value];
         } elseif (\is_bool($value)) {
@@ -176,7 +192,7 @@ class AdditionalDataRenderer
 
         return [
             'kind' => 'text',
-            'value' => null === $value || '' === $value ? '—' : (string) $value,
+            'value' => null === $value || '' === $value ? $emptyValue : (string) $value,
         ];
     }
 

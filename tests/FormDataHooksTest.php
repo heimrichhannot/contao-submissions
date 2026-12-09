@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace HeimrichHannot\Submissions\Tests;
 
+use Codefog\HasteBundle\FileUploadNormalizer;
 use Contao\Controller;
 use Contao\CoreBundle\OptIn\OptIn;
 use Contao\Database;
@@ -16,6 +17,8 @@ use Doctrine\DBAL\Tools\DsnParser;
 use HeimrichHannot\FormTypeBundle\FormType\FormTypeCollection;
 use HeimrichHannot\Submissions\EventListener\Contao\FormDataHooks;
 use HeimrichHannot\Submissions\FormType\SubmissionType;
+use HeimrichHannot\Submissions\Manager\AdditionalDataRenderer;
+use HeimrichHannot\Submissions\Manager\DcaManager;
 use HeimrichHannot\Submissions\Manager\NotificationManager;
 use HeimrichHannot\Submissions\Manager\SimpleTokensManager;
 use HeimrichHannot\Submissions\Manager\SubmissionDataManager;
@@ -27,6 +30,13 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Routing\RouterInterface;
+use Symfony\Component\Translation\Translator;
+use Terminal42\NotificationCenterBundle\Config\ConfigLoader;
+use Terminal42\NotificationCenterBundle\EventListener\ProcessFormDataListener;
+use Terminal42\NotificationCenterBundle\NotificationCenter;
+use Terminal42\NotificationCenterBundle\Parcel\StampCollection;
+use Twig\Environment;
+use Twig\Loader\ArrayLoader;
 
 class FormDataHooksTest extends TestCase
 {
@@ -61,9 +71,26 @@ class FormDataHooksTest extends TestCase
         try {
             $types = new FormTypeCollection($connection);
             $types->addType(new SubmissionType());
+            $fileNormalizer = $this->createStub(FileUploadNormalizer::class);
+            $notificationCenter = $this->createMock(NotificationCenter::class);
+            $notificationCenter->expects(self::once())->method('createBasicStampsForNotification')->willReturnCallback(static function (int $id, array $tokens): StampCollection {
+                self::assertSame(7, $id);
+                self::assertSame('Dynamische Antwort', $tokens['form_question']);
+                self::assertSame('Meine Frage', $tokens['formlabel_question']);
+                self::assertSame("Musik\nSport", $tokens['form_interests']);
+                self::assertStringContainsString('Meine Frage: Dynamische Antwort', $tokens['raw_data']);
+                self::assertStringContainsString('Meine Frage: Dynamische Antwort', $tokens['html_data']);
+                self::assertArrayNotHasKey('form_additionalData', $tokens);
+
+                return new StampCollection();
+            });
             $hook = new FormDataHooks(
-                // Unused by storage; PHPUnit 10 cannot double readonly classes.
-                (new \ReflectionClass(NotificationManager::class))->newInstanceWithoutConstructor(),
+                new NotificationManager(
+                    new DcaManager($this->createStub(Utils::class)),
+                    $fileNormalizer,
+                    $notificationCenter,
+                    new AdditionalDataRenderer(new Environment(new ArrayLoader()), new Translator('de')),
+                ),
                 $this->createStub(OptIn::class),
                 $this->createStub(RouterInterface::class),
                 $this->createStub(SimpleTokensManager::class),
@@ -79,6 +106,7 @@ class FormDataHooksTest extends TestCase
                         'formType' => SubmissionType::TYPE,
                         'huhSub_submissionArchive' => 12,
                         'huhSub_optIn' => false,
+                        'nc_notification' => 7,
                     ];
                 }
             };
@@ -199,6 +227,20 @@ class FormDataHooksTest extends TestCase
                 'label' => 'Geändert',
             ]];
             self::assertSame('Dynamische Antwort', $meta['question']['options']['Antwort']);
+
+            $notificationData = $submitted;
+            $formData = [
+                'nc_notification' => 7,
+            ];
+            $notificationLabels = [];
+            $hook->onPrepareNotificationData($notificationData, $formData, [], $notificationLabels, $form);
+            (new ProcessFormDataListener($notificationCenter, $fileNormalizer, $this->createStub(ConfigLoader::class)))(
+                $notificationData,
+                $formData,
+                [],
+                $notificationLabels,
+                $form,
+            );
 
             $form->formType = 'unrelated';
             self::assertSame($submitted, $hook->onStoreFormData($submitted, $form));

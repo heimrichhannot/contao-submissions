@@ -28,6 +28,7 @@ class FormDataHooks
     private array $files = [];
     private array $widgets = [];
     private array $labels = [];
+    private array $notificationData = [];
 
     public function __construct(
         private readonly NotificationManager $notificationManager,
@@ -105,6 +106,19 @@ class FormDataHooks
         $submittedData = \array_merge($submittedData, $attachmentTokens);
     }
 
+    #[AsHook('processFormData', priority: 1)]
+    public function onPrepareNotificationData(array &$submittedData, array $formData, ?array $files, array &$labels, Form $form): void
+    {
+        $submission = $this->notificationData[$form->id] ?? null;
+        unset($this->notificationData[$form->id]);
+
+        if (null === $submission || empty($formData['nc_notification'])) {
+            return;
+        }
+
+        [$submittedData, $labels] = $this->notificationManager->prepareAdditionalFormData($submittedData, $labels, $submission);
+    }
+
     #[AsHook('processFormData', priority: -200)]
     public function onProcessFormData_optIn(
         array  &$submittedData,
@@ -162,7 +176,8 @@ class FormDataHooks
             $labels,
             $form,
             $optInToken->getIdentifier(),
-            $optInUrl
+            $optInUrl,
+            $submission->row(),
         );
     }
 
@@ -218,7 +233,15 @@ class FormDataHooks
         $data = $this->submissionDataManager->prepareForStorage($data, $GLOBALS['TL_DCA']['tl_submission']['fields']);
         $data['additionalDataMeta'] = $data['additionalData'] && $metadata ? json_encode((object) $metadata, JSON_THROW_ON_ERROR) : null;
 
-        return \array_intersect_key($data, \array_flip(Database::getInstance()->getFieldNames('tl_submission')));
+        $data = \array_intersect_key($data, \array_flip(Database::getInstance()->getFieldNames('tl_submission')));
+        if ($form->nc_notification) {
+            $this->notificationData[$form->id] = array_intersect_key($data, [
+                'additionalData' => true,
+                'additionalDataMeta' => true,
+            ]);
+        }
+
+        return $data;
     }
 
     private function preCheck(Form|FormModel $form): bool

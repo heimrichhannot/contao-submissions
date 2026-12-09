@@ -136,13 +136,17 @@ class OptInController extends AbstractController
             $this->utils->container()->log($e->getMessage(), __METHOD__, 'TL_ERROR');
         }
 
-        $subData = $this->notificationManager->filterSubmittedData($subData);
+        [$subData, $labels] = $this->notificationManager->prepareAdditionalFormData(
+            $this->notificationManager->filterSubmittedData($subData),
+            $subCache['labels'] ?? [],
+            $subData,
+        );
 
         $this->processFormDataListener->__invoke(
             $subData,
             $formModel->row(),
             $files,
-            $subCache['labels'] ?? [],
+            $labels,
             new Form($formModel)
         );
     }
