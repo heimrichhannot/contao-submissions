@@ -14,7 +14,6 @@ use Contao\Validator;
 use Contao\Widget;
 use HeimrichHannot\FormTypeBundle\FormType\FormTypeCollection;
 use HeimrichHannot\Submissions\Config\OptInConfig;
-use HeimrichHannot\Submissions\EventListener\Integration\AdditionalDataNotificationListener;
 use HeimrichHannot\Submissions\FormType\SubmissionType;
 use HeimrichHannot\Submissions\Manager\NotificationManager;
 use HeimrichHannot\Submissions\Manager\SimpleTokensManager;
@@ -29,10 +28,6 @@ class FormDataHooks
     private array $files = [];
     private array $widgets = [];
     private array $labels = [];
-    /**
-     * @var \WeakMap<Form, array>
-     */
-    private \WeakMap $notificationData;
 
     public function __construct(
         private readonly NotificationManager $notificationManager,
@@ -42,9 +37,7 @@ class FormDataHooks
         private readonly Utils $utils,
         private readonly FormTypeCollection $formTypeCollection,
         private readonly SubmissionDataManager $submissionDataManager,
-        private readonly AdditionalDataNotificationListener $additionalNotificationData,
     ) {
-        $this->notificationData = new \WeakMap();
     }
 
     #[AsHook('validateFormField', priority: -4096)]
@@ -112,14 +105,6 @@ class FormDataHooks
         $submittedData = \array_merge($submittedData, $attachmentTokens);
     }
 
-    public function takeNotificationData(Form $form): array
-    {
-        $submission = $this->notificationData[$form] ?? [];
-        unset($this->notificationData[$form]);
-
-        return $submission;
-    }
-
     #[AsHook('processFormData', priority: -200)]
     public function onProcessFormData_optIn(
         array  &$submittedData,
@@ -170,18 +155,17 @@ class FormDataHooks
             'from' => ($GLOBALS['objPage'] ?? System::getContainer()->get('contao.routing.page_finder')?->getCurrentPage())?->id,
         ], UrlGeneratorInterface::ABSOLUTE_URL);
 
-        $this->additionalNotificationData->withSubmission(
-            (int) $formData['huhSub_optInNotification'],
-            $submission->row(),
-            fn () => $this->notificationManager->send(
-                $submittedData,
-                $formData,
-                $files,
-                $labels,
-                $form,
-                $optInToken->getIdentifier(),
-                $optInUrl,
-            ),
+        $this->notificationManager->send(
+            array_replace($submittedData, [
+                'additionalData' => $submission->additionalData,
+                'additionalDataMeta' => $submission->additionalDataMeta,
+            ]),
+            $formData,
+            $files,
+            $labels,
+            $form,
+            $optInToken->getIdentifier(),
+            $optInUrl
         );
     }
 
@@ -237,15 +221,7 @@ class FormDataHooks
         $data = $this->submissionDataManager->prepareForStorage($data, $GLOBALS['TL_DCA']['tl_submission']['fields']);
         $data['additionalDataMeta'] = $data['additionalData'] && $metadata ? json_encode((object) $metadata, JSON_THROW_ON_ERROR) : null;
 
-        $data = \array_intersect_key($data, \array_flip(Database::getInstance()->getFieldNames('tl_submission')));
-        if ($data['additionalData'] ?? null) {
-            $this->notificationData[$form] = array_intersect_key($data, [
-                'additionalData' => true,
-                'additionalDataMeta' => true,
-            ]);
-        }
-
-        return $data;
+        return \array_intersect_key($data, \array_flip(Database::getInstance()->getFieldNames('tl_submission')));
     }
 
     private function preCheck(Form|FormModel $form): bool

@@ -48,13 +48,9 @@ saved option labels. Missing fields remain empty; multiple selections and repeat
 Duplicate column labels are distinguished by the field name. Title patterns use the existing DCA fields.
 Fields defined in the DCA without a database column are not considered additional fields.
 
-Additional fields are available in immediate Notification Center messages, opt-in requests and confirmation messages.
-Use `##submission_field_<name>##` and `##submission_label_<name>##` in text messages. Use
-`##submission_html_field_<name>##` and `##submission_html_label_<name>##` in HTML messages.
-The values use the saved option labels. Repeated groups use the fieldset name and show each row on its own line.
-`##submission_data##` and `##submission_html_data##` summarize filled additional fields in text and HTML, respectively.
-The standard `##form_<name>##` and `##formlabel_<name>##` tokens use the text value and label as a fallback when
-Notification Center has no existing token of that name.
+For the opt-in request and confirmation message, use `##form_<name>##` for the additional field value and
+`##formlabel_<name>##` for its saved field label. Values use the saved option labels, and repeated groups are
+available under the fieldset name. These fields are also included in `##raw_data##` and `##raw_data_filled##`.
 
 Use `##form_attachment_*##` tokens in your notification center notifications to include attachments in your emails.
 
