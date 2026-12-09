@@ -27,14 +27,14 @@ class NotificationManagerTest extends TestCase
             'email' => 'editors@example.com',
             'unmapped' => 'Unrelated',
             'additionalData' => '{"topic":"code","people":{"1":{"name":"Anna"},"2":{"name":"Jan"}},"notes":"R&D &lt;text&gt; &#123;&#123;example&#125;&#125;","empty":null,"zero":"0","email":"unused@example.com"}',
-            'additionalDataMeta' => '{"topic":{"label":"Thema","options":{"code":"Beschriftung"}},"name":{"label":"Name"}}',
+            'additionalDataMeta' => '{"topic":{"label":"Thema & Bereich < 10","options":{"code":"Beschriftung"}},"name":{"label":"Name"}}',
         ], [
             'topic' => 'Current label',
         ]);
 
         self::assertSame('editors@example.com', $tokens['form_email']);
         self::assertSame('Beschriftung', $tokens['form_topic']);
-        self::assertSame('Thema', $tokens['formlabel_topic']);
+        self::assertSame('Thema & Bereich &lt; 10', $tokens['formlabel_topic']);
         self::assertSame("1. Name: Anna\n2. Name: Jan", $tokens['form_people']);
         self::assertSame('R&D &lt;text&gt; &#123;&#123;example&#125;&#125;', $tokens['form_notes']);
         self::assertArrayNotHasKey('form_unmapped', $tokens);

@@ -51,6 +51,7 @@ Fields defined in the DCA without a database column are not considered additiona
 For the opt-in request and confirmation message, use `##form_<name>##` for the additional field value and
 `##formlabel_<name>##` for its saved field label. Values use the saved option labels, and repeated groups are
 available under the fieldset name. These fields are also included in `##raw_data##` and `##raw_data_filled##`.
+Repeated groups contain line breaks. To show them in HTML messages, use a template that preserves whitespace.
 
 Use `##form_attachment_*##` tokens in your notification center notifications to include attachments in your emails.
 
