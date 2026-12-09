@@ -48,9 +48,12 @@ class AdditionalDataNotificationListenerTest extends TestCase
         self::assertSame('Thema: Beschriftung', $parser->parse('##submission_label_topic##: ##submission_field_topic##', $tokens));
         self::assertSame("1. Name: Anna\n2. Name: Jan", $tokens['submission_field_people']);
         self::assertSame("1. Name: Anna<br>\n2. Name: Jan", $tokens['submission_html_field_people']);
-        self::assertSame("<b>R&D's</b> &#123;&#123;example&#125;&#125;", $tokens['submission_field_notes']);
+        self::assertSame("&lt;b&gt;R&D's&lt;/b&gt; &#123;&#123;example&#125;&#125;", $tokens['submission_field_notes']);
         self::assertSame('&lt;b&gt;R&amp;D&apos;s&lt;/b&gt; &#123;&#123;example&#125;&#125;', $tokens['submission_html_field_notes']);
         self::assertSame('Beschriftung', $tokens['submission_field_topic']);
+        self::assertSame($tokens['submission_field_notes'], $tokens['form_notes']);
+        self::assertSame($tokens['submission_field_people'], $tokens['form_people']);
+        self::assertSame('People', $tokens['formlabel_people']);
         self::assertArrayNotHasKey('form_additionalData', $tokens);
         self::assertArrayNotHasKey('form_additionalDataMeta', $tokens);
         self::assertStringNotContainsString('Empty:', $tokens['submission_data']);

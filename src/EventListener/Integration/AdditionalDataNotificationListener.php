@@ -107,17 +107,16 @@ class AdditionalDataNotificationListener
         $lines = [];
         $htmlLines = [];
         foreach ($fields as $name => $field) {
-            // Notification Center resolves insert tags after replacing simple tokens.
-            $label = Input::encodeInsertTags($field['label']);
-            $value = Input::encodeInsertTags($field['value']);
+            $label = $this->textTokenValue($field['label']);
+            $value = $this->textTokenValue($field['value']);
             $htmlLabel = Input::encodeInsertTags(StringUtil::specialchars($field['label'], false, true));
             $htmlValue = nl2br(Input::encodeInsertTags(StringUtil::specialchars($field['value'], false, true)), false);
             $tokens['submission_label_' . $name] = $label;
             $tokens['submission_field_' . $name] = $value;
             $tokens['submission_html_label_' . $name] = $htmlLabel;
             $tokens['submission_html_field_' . $name] = $htmlValue;
-            $tokens['formlabel_' . $name] = $htmlLabel;
-            $tokens['form_' . $name] = $htmlValue;
+            $tokens['formlabel_' . $name] = $label;
+            $tokens['form_' . $name] = $value;
 
             if ('' !== $value) {
                 $lines[] = $label . ': ' . $value;
@@ -129,5 +128,14 @@ class AdditionalDataNotificationListener
         $tokens['submission_html_data'] = implode("<br>\n", $htmlLines);
 
         return $tokens;
+    }
+
+    private function textTokenValue(string $value): string
+    {
+        // Keep ordinary text punctuation while preventing markup and insert tags in submitted values.
+        return strtr(Input::encodeInsertTags($value), [
+            '<' => '&lt;',
+            '>' => '&gt;',
+        ]);
     }
 }

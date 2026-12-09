@@ -53,7 +53,7 @@ Use `##submission_field_<name>##` and `##submission_label_<name>##` in text mess
 `##submission_html_field_<name>##` and `##submission_html_label_<name>##` in HTML messages.
 The values use the saved option labels. Repeated groups use the fieldset name and show each row on its own line.
 `##submission_data##` and `##submission_html_data##` summarize filled additional fields in text and HTML, respectively.
-The standard `##form_<name>##` and `##formlabel_<name>##` tokens use the additional field as a fallback when
+The standard `##form_<name>##` and `##formlabel_<name>##` tokens use the text value and label as a fallback when
 Notification Center has no existing token of that name.
 
 Use `##form_attachment_*##` tokens in your notification center notifications to include attachments in your emails.
