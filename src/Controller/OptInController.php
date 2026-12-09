@@ -11,6 +11,7 @@ use Contao\FormModel;
 use Contao\PageModel;
 use Contao\StringUtil;
 use HeimrichHannot\Submissions\Event\SubmissionsBeforeSendConfirmationNotificationEvent;
+use HeimrichHannot\Submissions\EventListener\Integration\AdditionalDataNotificationListener;
 use HeimrichHannot\Submissions\Manager\NotificationManager;
 use HeimrichHannot\Submissions\Manager\SimpleTokensManager;
 use HeimrichHannot\Submissions\Model\SubmissionModel;
@@ -30,6 +31,7 @@ class OptInController extends AbstractController
         private readonly ProcessFormDataListener $processFormDataListener,
         private readonly SimpleTokensManager $simpleTokensManager,
         private readonly Utils $utils,
+        private readonly AdditionalDataNotificationListener $additionalNotificationData,
     ) {
     }
 
@@ -136,18 +138,16 @@ class OptInController extends AbstractController
             $this->utils->container()->log($e->getMessage(), __METHOD__, 'TL_ERROR');
         }
 
-        [$subData, $labels] = $this->notificationManager->prepareAdditionalFormData(
-            $this->notificationManager->filterSubmittedData($subData),
-            $subCache['labels'] ?? [],
+        $this->additionalNotificationData->withSubmission(
+            (int) $formModel->nc_notification,
             $subData,
-        );
-
-        $this->processFormDataListener->__invoke(
-            $subData,
-            $formModel->row(),
-            $files,
-            $labels,
-            new Form($formModel)
+            fn () => ($this->processFormDataListener)(
+                $this->notificationManager->filterSubmittedData($subData),
+                $formModel->row(),
+                $files,
+                $subCache['labels'] ?? [],
+                new Form($formModel)
+            ),
         );
     }
 

@@ -16,7 +16,6 @@ readonly class NotificationManager
         private DcaManager $dcaManager,
         private FileUploadNormalizer $fileUploadNormalizer,
         private NotificationCenter $notificationCenter,
-        private AdditionalDataRenderer $additionalDataRenderer,
     ) {
     }
 
@@ -31,47 +30,18 @@ readonly class NotificationManager
         );
     }
 
-    public function prepareAdditionalFormData(array $submittedData, array $labels, array $submission): array
+    public function generateTokens(array $submittedData, array $labels): array
     {
-        unset($submittedData['additionalData'], $submittedData['additionalDataMeta']);
-        $additionalData = $submission['additionalData'] ?? null;
-        $metadata = $submission['additionalDataMeta'] ?? null;
-
-        $cells = $this->additionalDataRenderer->notificationCells(
-            \is_array($additionalData) || \is_string($additionalData) ? $additionalData : null,
-            \is_array($metadata) || \is_string($metadata) ? $metadata : null,
-        );
-
-        foreach (array_diff_key($cells, $GLOBALS['TL_DCA']['tl_submission']['fields'] ?? [], [
-            'additionalData' => true,
-            'additionalDataMeta' => true,
-        ]) as $name => $cell) {
-            $submittedData[$name] = $this->escapeTokenText($cell['value']);
-            // Both Notification Center form token generators decode entities in labels.
-            $labels[$name] = htmlspecialchars($this->escapeTokenText($cell['label']), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-        }
-
-        return [$submittedData, $labels];
-    }
-
-    private function escapeTokenText(string $value): string
-    {
-        // Notification Center parses insert tags after replacing simple tokens.
-        return str_replace(
-            ['{{', '}}'],
-            ['&#123;&#123;', '&#125;&#125;'],
-            htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
-        );
-    }
-
-    public function generateTokens(array $submittedData, array $labels, array $submission = []): array
-    {
-        [$submittedData, $labels] = $this->prepareAdditionalFormData($this->filterSubmittedData($submittedData), $labels, $submission);
+        $submissibleFields = $this->dcaManager->getSubmissibleFields('tl_submission');
         $tokens = [];
         $rawData = [];
         $rawDataFilled = [];
 
         foreach ($submittedData as $k => $v) {
+            if (!\in_array($k, $submissibleFields, true)) {
+                continue;
+            }
+
             // Skip the tokens that are not implodeable
             if (\is_array($v)) {
                 foreach ($v as $vv) {
@@ -104,7 +74,6 @@ readonly class NotificationManager
         Form $form,
         string $optInToken,
         string $optInUrl,
-        array $submission = [],
     ): void {
         $notificationId = $formData['huhSub_optInNotification'] ?? 0;
         if (!\is_numeric($notificationId) || $notificationId < 1) {
@@ -115,7 +84,7 @@ readonly class NotificationManager
         $bulkyItemVouchers = [];
         $files = !\is_array($files) ? [] : $files; // In Contao 4.13, $files can be null
 
-        [$tokens, $rawData, $rawDataFilled] = $this->generateTokens($submittedData, $labels, $submission);
+        [$tokens, $rawData, $rawDataFilled] = $this->generateTokens($submittedData, $labels);
 
         if ($email = $tokens['form_email'] ?? null) {
             $tokens['email'] = $email;

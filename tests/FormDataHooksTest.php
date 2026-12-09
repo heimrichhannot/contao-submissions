@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace HeimrichHannot\Submissions\Tests;
 
 use Codefog\HasteBundle\FileUploadNormalizer;
+use Codefog\HasteBundle\StringParser;
 use Contao\Controller;
+use Contao\CoreBundle\InsertTag\InsertTagParser;
 use Contao\CoreBundle\OptIn\OptIn;
+use Contao\CoreBundle\String\SimpleTokenParser;
 use Contao\Database;
 use Contao\Form;
 use Contao\FormSelect;
@@ -16,6 +19,8 @@ use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
 use HeimrichHannot\FormTypeBundle\FormType\FormTypeCollection;
 use HeimrichHannot\Submissions\EventListener\Contao\FormDataHooks;
+use HeimrichHannot\Submissions\EventListener\Integration\AdditionalDataNotificationListener;
+use HeimrichHannot\Submissions\EventListener\Integration\SubmissionFormNotificationListener;
 use HeimrichHannot\Submissions\FormType\SubmissionType;
 use HeimrichHannot\Submissions\Manager\AdditionalDataRenderer;
 use HeimrichHannot\Submissions\Manager\DcaManager;
@@ -28,13 +33,27 @@ use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\EventDispatcher\EventDispatcher;
+use Symfony\Component\ExpressionLanguage\ExpressionLanguage;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Routing\RouterInterface;
+use Symfony\Component\Translation\LocaleSwitcher;
 use Symfony\Component\Translation\Translator;
+use Terminal42\NotificationCenterBundle\BulkyItem\BulkyItemStorage;
 use Terminal42\NotificationCenterBundle\Config\ConfigLoader;
+use Terminal42\NotificationCenterBundle\Config\MessageConfig;
+use Terminal42\NotificationCenterBundle\Config\NotificationConfig;
+use Terminal42\NotificationCenterBundle\Event\CreateParcelEvent;
 use Terminal42\NotificationCenterBundle\EventListener\ProcessFormDataListener;
+use Terminal42\NotificationCenterBundle\Gateway\GatewayRegistry;
 use Terminal42\NotificationCenterBundle\NotificationCenter;
+use Terminal42\NotificationCenterBundle\NotificationType\FormGeneratorNotificationType;
+use Terminal42\NotificationCenterBundle\NotificationType\NotificationTypeRegistry;
+use Terminal42\NotificationCenterBundle\Parcel\Parcel;
+use Terminal42\NotificationCenterBundle\Parcel\Stamp\TokenCollectionStamp;
 use Terminal42\NotificationCenterBundle\Parcel\StampCollection;
+use Terminal42\NotificationCenterBundle\Receipt\ReceiptCollection;
+use Terminal42\NotificationCenterBundle\Token\Definition\Factory\CoreTokenDefinitionFactory;
 use Twig\Environment;
 use Twig\Loader\ArrayLoader;
 
@@ -72,24 +91,56 @@ class FormDataHooksTest extends TestCase
             $types = new FormTypeCollection($connection);
             $types->addType(new SubmissionType());
             $fileNormalizer = $this->createStub(FileUploadNormalizer::class);
-            $notificationCenter = $this->createMock(NotificationCenter::class);
-            $notificationCenter->expects(self::once())->method('createBasicStampsForNotification')->willReturnCallback(static function (int $id, array $tokens): StampCollection {
+            $definitions = new CoreTokenDefinitionFactory();
+            $notificationData = new AdditionalDataNotificationListener(
+                new AdditionalDataRenderer(new Environment(new ArrayLoader()), new Translator('de')),
+                $definitions,
+            );
+            $dispatcher = new EventDispatcher();
+            $dispatcher->addListener(CreateParcelEvent::class, $notificationData->onCreateParcel(...));
+            $configLoader = $this->createStub(ConfigLoader::class);
+            $configLoader->method('loadNotification')->willReturn(NotificationConfig::fromArray([
+                'id' => 7,
+                'type' => FormGeneratorNotificationType::NAME,
+            ]));
+            $notificationCenter = $this->getMockBuilder(NotificationCenter::class)
+                ->setConstructorArgs([
+                    $connection,
+                    new NotificationTypeRegistry([new FormGeneratorNotificationType($definitions)]),
+                    new GatewayRegistry([]),
+                    $configLoader,
+                    $dispatcher,
+                    new RequestStack(),
+                    $this->createStub(BulkyItemStorage::class),
+                    new StringParser(new SimpleTokenParser(new ExpressionLanguage()), $this->createStub(InsertTagParser::class)),
+                    new LocaleSwitcher('de', []),
+                ])
+                ->onlyMethods(['sendNotificationWithStamps'])
+                ->getMock();
+            $notificationCenter->expects(self::once())->method('sendNotificationWithStamps')->willReturnCallback(static function (int $id, StampCollection $stamps) use ($notificationCenter): ReceiptCollection {
                 self::assertSame(7, $id);
-                self::assertSame('Dynamische Antwort', $tokens['form_question']);
-                self::assertSame('Meine Frage', $tokens['formlabel_question']);
-                self::assertSame("Musik\nSport", $tokens['form_interests']);
-                self::assertStringContainsString('Meine Frage: Dynamische Antwort', $tokens['raw_data']);
-                self::assertStringContainsString('Meine Frage: Dynamische Antwort', $tokens['html_data']);
+                $parcel = new Parcel(MessageConfig::fromArray([
+                    'pid' => $id,
+                ]));
+                $parcel = $notificationCenter->dispatchCreateParcelEvent($parcel->withStamp($stamps->get(TokenCollectionStamp::class)));
+                $tokens = $parcel->getStamp(TokenCollectionStamp::class)->tokenCollection->forSimpleTokenParser();
+
+                self::assertSame('Antwort', $tokens['form_question']);
+                self::assertSame('Dynamische Antwort', $tokens['submission_field_question']);
+                self::assertSame('Meine Frage', $tokens['submission_label_question']);
+                self::assertSame("Musik\nSport", $tokens['submission_field_interests']);
+                self::assertSame('1', $tokens['form_interests_a']);
+                self::assertStringContainsString('Meine Frage: Dynamische Antwort', $tokens['submission_data']);
+                self::assertStringContainsString("Interessen: Musik<br>\nSport", $tokens['submission_html_data']);
                 self::assertArrayNotHasKey('form_additionalData', $tokens);
 
-                return new StampCollection();
+                return new ReceiptCollection();
             });
             $hook = new FormDataHooks(
                 new NotificationManager(
                     new DcaManager($this->createStub(Utils::class)),
                     $fileNormalizer,
                     $notificationCenter,
-                    new AdditionalDataRenderer(new Environment(new ArrayLoader()), new Translator('de')),
                 ),
                 $this->createStub(OptIn::class),
                 $this->createStub(RouterInterface::class),
@@ -97,6 +148,7 @@ class FormDataHooksTest extends TestCase
                 $this->createStub(Utils::class),
                 $types,
                 new SubmissionDataManager(),
+                $notificationData,
             );
             $form = new class extends Form {
                 public function __construct()
@@ -228,19 +280,13 @@ class FormDataHooksTest extends TestCase
             ]];
             self::assertSame('Dynamische Antwort', $meta['question']['options']['Antwort']);
 
-            $notificationData = $submitted;
-            $formData = [
+            $nativeListener = new ProcessFormDataListener($notificationCenter, $fileNormalizer, $configLoader);
+            $listener = new SubmissionFormNotificationListener($nativeListener, $hook, $notificationData);
+            $listener($submitted, [
                 'nc_notification' => 7,
-            ];
-            $notificationLabels = [];
-            $hook->onPrepareNotificationData($notificationData, $formData, [], $notificationLabels, $form);
-            (new ProcessFormDataListener($notificationCenter, $fileNormalizer, $this->createStub(ConfigLoader::class)))(
-                $notificationData,
-                $formData,
-                [],
-                $notificationLabels,
-                $form,
-            );
+            ], [], [], $form);
+            self::assertSame('Antwort', $submitted['question']);
+            self::assertSame([], $hook->takeNotificationData($form));
 
             $form->formType = 'unrelated';
             self::assertSame($submitted, $hook->onStoreFormData($submitted, $form));
