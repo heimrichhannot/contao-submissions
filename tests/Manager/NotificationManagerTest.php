@@ -28,7 +28,9 @@ class NotificationManagerTest extends TestCase
             'unmapped' => 'Unrelated',
             'additionalData' => '{"topic":"code","people":{"1":{"name":"Anna"},"2":{"name":"Jan"}},"notes":"R&D &lt;text&gt; &#123;&#123;example&#125;&#125;","empty":null,"zero":"0","email":"unused@example.com"}',
             'additionalDataMeta' => '{"topic":{"label":"Thema","options":{"code":"Beschriftung"}},"name":{"label":"Name"}}',
-        ], []);
+        ], [
+            'topic' => 'Current label',
+        ]);
 
         self::assertSame('editors@example.com', $tokens['form_email']);
         self::assertSame('Beschriftung', $tokens['form_topic']);
@@ -52,14 +54,20 @@ class NotificationManagerTest extends TestCase
             'additionalDataMeta' => 'invalid',
         ];
 
-        [$data, $labels] = $manager->prepareSubmittedData($row, []);
+        $cachedLabels = [
+            'favorite_color' => 'Chosen shade &amp; tone',
+        ];
+        [$data, $labels] = $manager->prepareSubmittedData($row, $cachedLabels);
         self::assertSame([
             'email' => 'editors@example.com',
             'favorite_color' => 'blue',
         ], $data);
         self::assertSame([
-            'favorite_color' => 'Favorite color',
+            'favorite_color' => 'Chosen shade &amp; tone',
         ], $labels);
+
+        [$tokens] = $manager->generateTokens($row, $cachedLabels);
+        self::assertSame('Chosen shade & tone', $tokens['formlabel_favorite_color']);
 
         [$tokens] = $manager->generateTokens(array_replace($row, [
             'additionalData' => 'invalid',

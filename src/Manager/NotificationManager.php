@@ -43,8 +43,10 @@ readonly class NotificationManager
 
         foreach (array_diff_key($fields, $data, $GLOBALS['TL_DCA']['tl_submission']['fields'] ?? []) as $name => $field) {
             $data[$name] = $this->escapeNotificationText($field['value']);
-            // Notification Center decodes entities in field labels during token creation.
-            $labels[$name] = str_replace('&', '&amp;', $this->escapeNotificationText($field['label']));
+            if ($field['hasStoredLabel'] || !\is_string($labels[$name] ?? null) || '' === $labels[$name]) {
+                // Notification Center decodes entities in field labels during token creation.
+                $labels[$name] = str_replace('&', '&amp;', $this->escapeNotificationText($field['label']));
+            }
         }
 
         return [$data, $labels];
