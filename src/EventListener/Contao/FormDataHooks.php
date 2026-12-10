@@ -156,7 +156,10 @@ class FormDataHooks
         ], UrlGeneratorInterface::ABSOLUTE_URL);
 
         $this->notificationManager->send(
-            $submittedData,
+            array_replace($submittedData, [
+                'additionalData' => $submission->additionalData,
+                'additionalDataMeta' => $submission->additionalDataMeta,
+            ]),
             $formData,
             $files,
             $labels,

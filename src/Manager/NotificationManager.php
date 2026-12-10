@@ -4,6 +4,7 @@ namespace HeimrichHannot\Submissions\Manager;
 
 use Codefog\HasteBundle\FileUploadNormalizer;
 use Contao\Form;
+use Contao\Input;
 use Contao\StringUtil;
 use HeimrichHannot\Submissions\NotificationType\OptInChallengeNotificationType;
 use Terminal42\NotificationCenterBundle\BulkyItem\FileItem;
@@ -16,6 +17,7 @@ readonly class NotificationManager
         private DcaManager $dcaManager,
         private FileUploadNormalizer $fileUploadNormalizer,
         private NotificationCenter $notificationCenter,
+        private ?AdditionalDataRenderer $additionalDataRenderer = null,
     ) {
     }
 
@@ -30,18 +32,42 @@ readonly class NotificationManager
         );
     }
 
+    public function prepareSubmittedData(array $submittedData, array $labels): array
+    {
+        $data = $this->filterSubmittedData($submittedData);
+        $fields = $this->additionalDataRenderer?->notificationCells(
+            $submittedData['additionalData'] ?? null,
+            $submittedData['additionalDataMeta'] ?? null,
+        ) ?? [];
+        unset($fields['additionalData'], $fields['additionalDataMeta']);
+
+        foreach (array_diff_key($fields, $data, $GLOBALS['TL_DCA']['tl_submission']['fields'] ?? []) as $name => $field) {
+            $data[$name] = $this->escapeNotificationText($field['value']);
+            if ($field['hasStoredLabel'] || !\is_string($labels[$name] ?? null) || '' === $labels[$name]) {
+                // Notification Center decodes entities in field labels during token creation.
+                $labels[$name] = str_replace('&', '&amp;', $this->escapeNotificationText($field['label']));
+            }
+        }
+
+        return [$data, $labels];
+    }
+
+    private function escapeNotificationText(string $value): string
+    {
+        return Input::encodeInsertTags(strtr($value, [
+            '<' => '&lt;',
+            '>' => '&gt;',
+        ]));
+    }
+
     public function generateTokens(array $submittedData, array $labels): array
     {
-        $submissibleFields = $this->dcaManager->getSubmissibleFields('tl_submission');
+        [$submittedData, $labels] = $this->prepareSubmittedData($submittedData, $labels);
         $tokens = [];
         $rawData = [];
         $rawDataFilled = [];
 
         foreach ($submittedData as $k => $v) {
-            if (!\in_array($k, $submissibleFields, true)) {
-                continue;
-            }
-
             // Skip the tokens that are not implodeable
             if (\is_array($v)) {
                 foreach ($v as $vv) {

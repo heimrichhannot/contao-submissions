@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-10
+
+- Added: Opt-in requests and confirmation messages include additional form fields with their saved labels and readable values.
+
 ## [2.2.0] - 2026-11-18
 
 - Added: CSV exports include additional form fields with their saved field and option labels.
