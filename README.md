@@ -1,110 +1,57 @@
-# Submissions
-A generic module to store form submissions in Contao using DCA fields with a JSON fallback for freely named fields.
+# Contao Submissions
 
 ## Features
 
-- Directly store form generator submissions (with included form type)
-- Submissions organized in archives using a dedicated DCA including permissions handling
-- Highly customizable: define new fields on the data container.
-- Auto-creates palettes for your fields.
-- Bundles double opt-in process.
-- Export your submissions as (excel compatible) CSV
-- Notification Center 2.0 support ([terminal42/contao-notification_center](https://github.com/terminal42/contao-notification_center))
-- Integrated support for following extensions:
-  - [Contao Fieldset Duplication](https://packagist.org/packages/inspiredminds/contao-fieldset-duplication) - store data as blob for group widget, multi column editor or multi column wizard fields.
+- Organize form submissions in archives.
+- Send double opt-in emails with Notification Center.
+- Export submissions as CSV.
+- Support for [Contao Fieldset Duplication](https://packagist.org/packages/inspiredminds/contao-fieldset-duplication) - store data as blob for row wizard or other multi row backend widgets
 
-## Install
-
-1. Install with composer or contao manager
+## Installation
 
 ```bash
 composer require heimrichhannot/contao-submissions
 ```
 
-2. Update database
+Update the database in the Contao Manager or run `php vendor/bin/contao-console contao:migrate`.
 
-## Usage
+## Save submissions
 
-In the backend, you will find a new menu item called “Submissions”. Create a new archive with a title and select the
-fields that should be contained in your submissions.
+1. Under **Submissions**, create an archive and select its fields.
+2. In the form generator, choose the submission form type or enable **Store as submission** if available.
+3. Select the archive.
 
-### Form generator
-You can save your form generator submissions directly as a submission. Simply activate "Save as submission" and select
-the submission archive. Form fields matching a DCA field on `tl_submission` are stored in their existing database columns.
-Values without a matching DCA field are automatically stored as a JSON object in `additionalData`. Update the database
-after installing this feature. Existing submissions have `NULL` in this column.
+Extra fields are saved automatically under **Additional form data**.
+Anyone who can view the submission can see them.
 
-Binary Contao UUIDs are converted to string UUIDs before JSON encoding, including values in nested and serialized arrays.
-Serialized widget values remain serialized. The names `additionalData` and `additionalDataMeta` are reserved and cannot be used as form fields.
-Additional values appear in the read-only **Additional form data** section of the submission editor. Field labels, field
-types and selected option labels are snapshotted in `additionalDataMeta` when submitting, including dynamically provided
-options. Uploaded file names are also kept for readable file references, without exposing download URLs. Later changes to
-the form do not change these snapshots. Existing submissions without metadata display readable field names and stored values.
-Lists, repeated groups and serialized widget values are formatted for reading. Date and time field information is also
-preserved for new submissions, allowing timestamps to be displayed in the configured Contao formats. Empty sections are hidden.
-Additional form data is visible to every editor with access to the submission. No separate field permission is required.
-CSV exports include additional form fields as separate columns, using the first available saved field label and each submission's
-saved option labels. Missing fields remain empty; multiple selections and repeated groups are combined in multiline cells.
-Duplicate column labels are distinguished by the field name. Title patterns use the existing DCA fields.
-Fields defined in the DCA without a database column are not considered additional fields.
+For CSV export, enable **Allow export** in the archive and click **Export (CSV)** in the submission list.
+Each extra field gets its own column.
 
-For the opt-in request and confirmation message, use `##form_<name>##` for the additional field value and
-`##formlabel_<name>##` for its saved field label. Values use the saved option labels, and repeated groups are
-available under the fieldset name. These fields are also included in `##raw_data##` and `##raw_data_filled##`.
-Repeated groups contain line breaks. To show them in HTML messages, use a template that preserves whitespace.
+## Double opt-in
 
-Use `##form_attachment_*##` tokens in your notification center notifications to include attachments in your emails.
+1. Add a required email field named `email` to the form.
+2. In Notification Center, create a **Submissions: Opt-In Request** notification.
+   Use `##email##` as the recipient and include `##optin_url##` in the message.
+3. In the form settings, check **Activate double opt-in** and select the notification.
 
-### Opt in process
+You can also choose a redirect page and a checkbox to set on confirmation, such as `published`.
 
-Use the built-in double opt-in process to verify submissions.
-Create an opt-in challenge notification in notification center and select it on your form in the form generator.
-With Contao 5.6.9 or later, you can set **Opt-in link validity (days)** for each form after updating the database.
-Enter a whole number of days or leave the value at 0 to use Contao's default of 24 hours.
-Changes apply only to newly generated links. Earlier Contao versions always use 24 hours.
+### Link validity
 
-You can also define a jump to page to which the user is redirected when the opt-in is successful.
-If you want to bump a property at successful opt-in, set a boolean confirmation field (i.e. to set the field `publish` to true).
+On Contao 5.6.9 or later, set **Opt-in link validity (days)** on each form.
+Enter `7` for one week or leave `0` for 24 hours. Changes apply only to new links.
+Earlier Contao versions always use 24 hours.
 
-Use the following notification tokens in the opt-in notification:
+### Notification tokens
 
-| Token             | Description                                                                                                              |
-|-------------------|--------------------------------------------------------------------------------------------------------------------------|
-| `##optin_token##` | To be replaced with the opt-in token                                                                                     |
-| `##optin_url##`   | To be replaced with the absolute opt-in url                                                                              |
-| `##email##`       | Same as `##form_email##`, but guaranteed to be in a valid email address format. Intended use as recipient email address. |
-
-
-### Export
-
-Active "Allow export" in the submission archive settings to enable CSV export of submissions.
-Afterwards you will find an "Export" button in the submission list view.
-
-![export_operation.png](docs/img/export_operation.png)
+- `##optin_token##` gives you the token alone for a custom confirmation link.
+- For a field named `topic`, use `##form_topic##` for its value and `##formlabel_topic##` for its label.
+- Use `##raw_data##` for all fields or `##raw_data_filled##` to skip empty fields.
+- Use `##form_attachment_<name>##` for an uploaded file.
 
 ## Development
 
-### Tests
-
-Run `composer test` for the regression tests. Set `SUBMISSIONS_TEST_DATABASE_URL` to a MariaDB/MySQL database URL to also
-run the database and Contao storage-hook integration tests. These tests use temporary tables on their own connections.
-
-### Fields on tl_submission
-
-Take a look at [`dca/tl_submission.php`](https://github.com/heimrichhannot/contao-submissions/blob/master/dca/tl_submission.php#L94) for all available fields.
-
-Adjust the dca to your needs.
-
-Mark fields as `noSubmissionField` to make them unavailable for use as submission fields.
-
-```php
-$dca = &$GLOBALS['TL_DCA']['tl_submission'];
-
-$dca['fields']['my_field']['eval']['noSubmissionField'] = true;
-```
-
-### Events
-
-| Event                                              | Description                                                                     |
-|----------------------------------------------------|---------------------------------------------------------------------------------|
-| SubmissionsBeforeSendConfirmationNotificationEvent | Dispatched before success notification is sent. Requires enabled double opt-in. |
+- Add custom fields to [`tl_submission`](contao/dca/tl_submission.php). The names `additionalData` and `additionalDataMeta` are reserved.
+- Set `eval.noSubmissionField` to `true` to hide a field from the archive settings.
+- Listen to [`SubmissionsBeforeSendConfirmationNotificationEvent`](src/Event/SubmissionsBeforeSendConfirmationNotificationEvent.php) to customize confirmation emails.
+- Run `composer test`. For database tests, set `SUBMISSIONS_TEST_DATABASE_URL` to a MariaDB or MySQL URL.
