@@ -4,13 +4,20 @@ declare(strict_types=1);
 
 namespace HeimrichHannot\Submissions\Tests;
 
+use Composer\InstalledVersions;
+use Contao\Config;
 use Contao\Controller;
+use Contao\CoreBundle\Framework\ContaoFramework;
 use Contao\CoreBundle\OptIn\OptIn;
+use Contao\CoreBundle\OptIn\OptInToken;
 use Contao\Database;
 use Contao\Form;
 use Contao\FormSelect;
 use Contao\FormText;
+use Contao\OptInModel;
 use Contao\System;
+use Contao\TextField;
+use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
 use HeimrichHannot\FormTypeBundle\FormType\FormTypeCollection;
@@ -23,13 +30,119 @@ use HeimrichHannot\UtilsBundle\EventListener\DcaField\DateAddedFieldListener;
 use HeimrichHannot\UtilsBundle\Util\Utils;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Routing\RouterInterface;
 
 class FormDataHooksTest extends TestCase
 {
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function testOptInValidityField(): void
+    {
+        require \dirname(__DIR__) . '/contao/dca/tl_form.php';
+
+        $dca = $GLOBALS['TL_DCA']['tl_form'];
+        $palette = explode(',', $dca['subpalettes']['huhSub_optIn']);
+        if (version_compare(InstalledVersions::getVersion('contao/core-bundle'), '5.6.9', '<')) {
+            self::assertNotContains('huhSub_optInValidityDays', $palette);
+            self::assertArrayNotHasKey('huhSub_optInValidityDays', $dca['fields']);
+
+            return;
+        }
+
+        self::assertContains('huhSub_optInValidityDays', $palette);
+        $field = $dca['fields']['huhSub_optInValidityDays'];
+        self::assertSame(0, $field['sql']['default']);
+        $requests = new RequestStack();
+        $requests->push(new Request());
+        $container = new ContainerBuilder();
+        $container->set(Config::class, $this->createStub(Config::class));
+        $container->set('request_stack', $requests);
+        System::setContainer($container);
+        $GLOBALS['TL_LANG']['ERR']['natural'] = 'Invalid number';
+        $GLOBALS['TL_LANG']['ERR']['maxval'] = 'Number too large';
+        $attributes = TextField::getAttributesFromDca($field, 'huhSub_optInValidityDays', $field['default']);
+        $html = (new TextField($attributes))->generate();
+        self::assertStringContainsString('name="huhSub_optInValidityDays"', $html);
+        self::assertStringContainsString('value="0"', $html);
+
+        foreach (['0', '7', '-1', '1.5', 'abc', '999999'] as $input) {
+            $widget = new TextField($attributes);
+            $widget->setInputCallback(static fn () => $input);
+            $widget->validate();
+            self::assertSame(!\in_array($input, ['0', '7'], true), $widget->hasErrors(), $input);
+        }
+    }
+
+    #[TestWith([0])]
+    #[TestWith([7])]
+    public function testOptInLinkValidity(int $days): void
+    {
+        // Keep the real Contao token creation and validation, with in-memory storage.
+        $model = new class extends OptInModel {
+            public function __construct()
+            {
+            }
+
+            public function __set($key, $value): void
+            {
+                $this->arrData[$key] = $value;
+            }
+
+            public function save(): static
+            {
+                return $this;
+            }
+
+            public function setRelatedRecords(array $related): void
+            {
+            }
+        };
+        $framework = $this->createStub(ContaoFramework::class);
+        $framework->method('createInstance')->willReturn($model);
+        $container = new ContainerBuilder();
+        $container->register(OptIn::class, OptIn::class)->setArguments([$framework]);
+        $hook = $this->createHook($container->get(OptIn::class), $this->createStub(Connection::class));
+        $form = new class extends Form {
+            public function __construct()
+            {
+                $this->arrData = [
+                    'id' => 1,
+                    'formType' => SubmissionType::TYPE,
+                    'huhSub_optIn' => true,
+                    'huhSub_optInNotification' => 1,
+                ];
+            }
+        };
+        $form->huhSub_optInValidityDays = (string) $days;
+        $submitted = [
+            'uuid' => random_bytes(16),
+            'email' => 'test@example.org',
+        ];
+        $files = [];
+        $hook->onPrepareFormData($submitted, [], [], $form, $files);
+
+        $token = new OptInToken($model, $framework);
+        self::assertSame($token->getIdentifier(), $submitted['huhSub_optInTokenId']);
+        self::assertTrue($token->isValid());
+        $supported = version_compare(InstalledVersions::getVersion('contao/core-bundle'), '5.6.9', '>=');
+        if ($supported) {
+            self::assertEqualsWithDelta(strtotime('+' . ($days ?: 1) . ' days'), $model->removeOn, 2);
+        }
+
+        // Simulate two days passing, then another six days.
+        $model->createdOn -= 2 * 86400;
+        $model->removeOn -= 2 * 86400;
+        self::assertSame($supported && 7 === $days, $token->isValid());
+        $model->createdOn -= 6 * 86400;
+        $model->removeOn -= 6 * 86400;
+        self::assertFalse($token->isValid());
+    }
+
     #[RunInSeparateProcess]
     #[PreserveGlobalState(false)]
     public function testStoresFormDataAndUploadReferencesThroughContao(): void
@@ -59,18 +172,7 @@ class FormDataHooksTest extends TestCase
         $connection->executeStatement('CREATE TEMPORARY TABLE tl_submission (id INT AUTO_INCREMENT PRIMARY KEY, pid INT, dateAdded INT, tstamp INT, uuid BINARY(16), email VARCHAR(64), huhSub_optInTokenId VARCHAR(32), document BINARY(16), legacyColumn VARCHAR(64), additionalData JSON NULL, additionalDataMeta JSON NULL)');
 
         try {
-            $types = new FormTypeCollection($connection);
-            $types->addType(new SubmissionType());
-            $hook = new FormDataHooks(
-                // Unused by storage; PHPUnit 10 cannot double readonly classes.
-                (new \ReflectionClass(NotificationManager::class))->newInstanceWithoutConstructor(),
-                $this->createStub(OptIn::class),
-                $this->createStub(RouterInterface::class),
-                $this->createStub(SimpleTokensManager::class),
-                $this->createStub(Utils::class),
-                $types,
-                new SubmissionDataManager(),
-            );
+            $hook = $this->createHook($this->createStub(OptIn::class), $connection);
             $form = new class extends Form {
                 public function __construct()
                 {
@@ -212,5 +314,22 @@ class FormDataHooksTest extends TestCase
             rmdir($cache . '/contao');
             rmdir($cache);
         }
+    }
+
+    private function createHook(OptIn $optIn, Connection $connection): FormDataHooks
+    {
+        $types = new FormTypeCollection($connection);
+        $types->addType(new SubmissionType());
+
+        return new FormDataHooks(
+            // PHPUnit 10 cannot double readonly classes.
+            (new \ReflectionClass(NotificationManager::class))->newInstanceWithoutConstructor(),
+            $optIn,
+            $this->createStub(RouterInterface::class),
+            $this->createStub(SimpleTokensManager::class),
+            $this->createStub(Utils::class),
+            $types,
+            new SubmissionDataManager(),
+        );
     }
 }
