@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-16
+
 - Added: With Contao 5.6.9 or later, you can set how many days double opt-in links remain valid for each form.
 
 ## [2.3.0] - 2026-12-10
