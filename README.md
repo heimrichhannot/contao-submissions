@@ -59,6 +59,10 @@ Use `##form_attachment_*##` tokens in your notification center notifications to 
 
 Use the built-in double opt-in process to verify submissions.
 Create an opt-in challenge notification in notification center and select it on your form in the form generator.
+With Contao 5.6.9 or later, you can set **Opt-in link validity (days)** for each form after updating the database.
+Enter a whole number of days or leave the value at 0 to use Contao's default of 24 hours.
+Changes apply only to newly generated links. Earlier Contao versions always use 24 hours.
+
 You can also define a jump to page to which the user is redirected when the opt-in is successful.
 If you want to bump a property at successful opt-in, set a boolean confirmation field (i.e. to set the field `publish` to true).
 

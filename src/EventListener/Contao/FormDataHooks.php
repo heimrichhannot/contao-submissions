@@ -76,11 +76,17 @@ class FormDataHooks
 
         $form->nc_notification = '0';
 
-        $token = $this->optIn->create(
+        $arguments = [
             OptInConfig::TOKEN_PREFIX,
             $submittedData['email'] ?? $GLOBALS['TL_ADMIN_EMAIL'] ?? 'contao@example.org',
-            []
-        );
+            [],
+        ];
+        $days = (int) ($form->huhSub_optInValidityDays ?? 0);
+        if ($days > 0 && OptInConfig::supportsCustomValidity()) {
+            $arguments[] = new \DateTimeImmutable('+' . $days . ' days');
+        }
+
+        $token = $this->optIn->create(...$arguments);
         $form->optInIdentifier = $token->getIdentifier();
         $submittedData['huhSub_optInTokenId'] = $token->getIdentifier();
     }

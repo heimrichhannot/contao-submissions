@@ -1,5 +1,7 @@
 <?php
 
+use HeimrichHannot\Submissions\Config\OptInConfig;
+
 $dca = &$GLOBALS['TL_DCA']['tl_form'];
 $fields = &$dca['fields'];
 
@@ -115,3 +117,25 @@ $fields['huhSub_optInTokenInvalidJumpTo'] = [
         'load' => 'lazy',
     ],
 ];
+
+if (OptInConfig::supportsCustomValidity()) {
+    $dca['subpalettes']['huhSub_optIn'] .= ',huhSub_optInValidityDays';
+
+    $fields['huhSub_optInValidityDays'] = [
+        'exclude' => true,
+        'inputType' => 'text',
+        'default' => 0,
+        'eval' => [
+            'rgxp' => 'natural',
+            // Contao stores the expiry as an unsigned 32-bit Unix timestamp.
+            'maxval' => intdiv(0xFFFFFFFF - time(), 86400),
+            'tl_class' => 'w50 clr',
+        ],
+        'sql' => [
+            'type' => 'integer',
+            'notnull' => true,
+            'unsigned' => true,
+            'default' => 0,
+        ],
+    ];
+}
