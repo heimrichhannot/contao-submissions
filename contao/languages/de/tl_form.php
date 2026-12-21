@@ -15,7 +15,7 @@ $lang['huhSub_optInNotification'] = [
     'Wählen Sie hier die Opt-in-Benachrichtigung aus. Diese wird vor der eigentlichen Benachrichtigung verschickt. Der Opt-In-Link wird im Token `optInUrl` übergeben.',
 ];
 $lang['huhSub_optInJumpTo'] = ['Double Opt-in Erfolg-Weiterleitungsseite', 'Wählen Sie die Seite aus, auf welche nach erfolgreichem Double Opt-in weitergeleitet werden soll.'];
-$lang['huhSub_optInTokenInvalidJumpTo'] = ['"Token bereits bestätigt"-Weiterleitungsseite', 'Wählen Sie die Seite aus, auf welche weitergeleitet werden soll, wenn der Token bereits bestätigt wurde.'];
+$lang['huhSub_optInTokenInvalidJumpTo'] = ['Zielseite für ungültige Bestätigungslinks', 'Wählen Sie eine neutrale Seite für abgelaufene, ungültige oder bereits verwendete Links. Die Seite sollte keine erfolgreiche Bestätigung voraussetzen.'];
 $lang['huhSub_optInField'] = ['Double Opt-in Bestätigungsfeld', 'Wählen Sie hier ein Feld aus, welches bei erfolgreichem Double Opt-in auf true gesetzt werden soll.'];
 
 $lang['FORMTYPE'][SubmissionType::TYPE] = 'Einsendung';
