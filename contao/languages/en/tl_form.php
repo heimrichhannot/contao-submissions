@@ -13,5 +13,5 @@ $lang['huhSub_optInNotification'] = [
     'Choose an opt-in notification. This one will be sent before the default notification. The opt-in link is passed in the `optInUrl` token.',
 ];
 $lang['huhSub_optInJumpTo'] = ['Double opt-in success redirect page', 'Choose a page to which the visitor will be redirected after successful opt-in.'];
-$lang['huhSub_optInTokenInvalidJumpTo'] = ['Token confirmed page', 'Choose a page the visitor will be redirected to if the token is already confirmed.'];
+$lang['huhSub_optInTokenInvalidJumpTo'] = ['Invalid confirmation link page', 'Choose a neutral page for expired, invalid or already used links. The page should not imply that confirmation succeeded.'];
 $lang['huhSub_optInField'] = ['Double opt-in confirmation field', 'Choose a field that should set to true after a successful double opt-in.'];

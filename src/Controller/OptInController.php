@@ -59,13 +59,9 @@ class OptInController extends AbstractController
 
         $submission = SubmissionModel::findOneByOptInToken($optInToken);
 
-        if (!$submission) {
-            throw $this->abort($formModel);
-        }
+        $subCache = $submission ? StringUtil::deserialize($submission->huhSub_optInCache, true) : [];
 
-        $subCache = StringUtil::deserialize($submission->huhSub_optInCache, true);
-
-        if ($formModel->id !== $subCache['form']) {
+        if ($submission && $formModel->id !== $subCache['form']) {
             throw $this->createAccessDeniedException();
         }
 
@@ -74,7 +70,17 @@ class OptInController extends AbstractController
         }
 
         if (!$optInToken->isValid()) {
-            throw $this->abort($formModel, 'Token is expired or no longer valid.');
+            // An expired link must not fall back to a success page.
+            $message = 'Token is expired or no longer valid.';
+            if (!$formModel->huhSub_optInTokenInvalidJumpTo) {
+                throw $this->createNotFoundException($message);
+            }
+
+            throw $this->abort($formModel, $message);
+        }
+
+        if (!$submission) {
+            throw $this->abort($formModel);
         }
 
         $optInToken->confirm();
