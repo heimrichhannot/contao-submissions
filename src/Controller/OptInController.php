@@ -17,7 +17,6 @@ use HeimrichHannot\Submissions\Model\SubmissionModel;
 use HeimrichHannot\UtilsBundle\Util\Utils;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\KernelInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Terminal42\NotificationCenterBundle\EventListener\ProcessFormDataListener;
@@ -75,7 +74,7 @@ class OptInController extends AbstractController
         }
 
         if (!$optInToken->isValid()) {
-            throw new BadRequestHttpException('Token is expired or no longer valid.');
+            throw $this->abort($formModel, 'Token is expired or no longer valid.');
         }
 
         $optInToken->confirm();
