@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [2.4.1] - 2026-12-21
+
 - Fixed: Expired double opt-in links now redirect to the configured invalid-link page. If you already use this page for confirmed links, check that its message also fits expired links.
 
 ## [2.4.0] - 2026-12-16
